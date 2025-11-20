@@ -1,0 +1,166 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id            Int            @id @default(autoincrement())
+  email         String         @unique
+  password      String
+  name          String
+  role          String         @default("USER") // "ADMIN" or "USER"
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  teamMemberships TeamMember[]
+  createdTasks    Task[]         @relation("TaskCreator")
+  assignedTasks   TaskAssignee[]
+  comments        Comment[]
+  attachments     Attachment[]
+  notifications   Notification[]
+  timeEntries     TimeEntry[]
+  ownedProjects   Project[]      @relation("ProjectOwner")
+}
+
+model Project {
+  id          Int           @id @default(autoincrement())
+  name        String
+  description String?
+  parentId    Int?
+  parent      Project?      @relation("ProjectHierarchy", fields: [parentId], references: [id])
+  children    Project[]     @relation("ProjectHierarchy")
+  startDate   DateTime?
+  endDate     DateTime?
+  status      String        @default("ACTIVE") 
+  createdById Int
+  createdBy   User          @relation("ProjectOwner", fields: [createdById], references: [id])
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  tasks       Task[]
+  teams       ProjectTeam[]
+}
+
+model Team {
+  id          Int           @id @default(autoincrement())
+  name        String
+  description String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  members     TeamMember[]
+  projects    ProjectTeam[]
+}
+
+model TeamMember {
+  teamId   Int
+  team     Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId   Int
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role     String @default("MEMBER") // "ADMIN", "MEMBER"
+
+  @@id([teamId, userId])
+}
+
+model ProjectTeam {
+  projectId Int
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  teamId    Int
+  team      Team    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, teamId])
+}
+
+model Task {
+  id          Int      @id @default(autoincrement())
+  title       String
+  description String?
+  projectId   Int
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  priority    String   @default("MEDIUM")
+  category    String?
+  status      String   @default("TODO") 
+  createdById Int
+  creator     User     @relation("TaskCreator", fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  assignees    TaskAssignee[]
+  dependencies TaskDependency[] @relation("BlockedBy") 
+  blocking     TaskDependency[] @relation("Blocks")
+  comments     Comment[]
+  attachments  Attachment[]
+  timeEntries  TimeEntry[]
+}
+
+model TaskAssignee {
+  taskId Int
+  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, userId])
+}
+
+model TaskDependency {
+  blockerId Int
+  blocker   Task @relation("Blocks", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId Int
+  blocked   Task @relation("BlockedBy", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+}
+
+model Comment {
+  id        Int       @id @default(autoincrement())
+  taskId    Int
+  task      Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      User      @relation(fields: [userId], references: [id])
+  parentId  Int?
+  parent    Comment?  @relation("CommentThread", fields: [parentId], references: [id])
+  replies   Comment[] @relation("CommentThread")
+  content   String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Attachment {
+  id         Int      @id @default(autoincrement())
+  taskId     Int
+  task       Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId     Int
+  user       User     @relation(fields: [userId], references: [id])
+  fileName   String
+  filePath   String
+  uploadedAt DateTime @default(now())
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model TimeEntry {
+  id          Int      @id @default(autoincrement())
+  taskId      Int
+  task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId      Int
+  user        User     @relation(fields: [userId], references: [id])
+  hours       Float
+  date        DateTime
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
